@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exponential Smoothing Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* Layout: one working column — controls, chart, metrics, then the week-by-week table. */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --ink: #1b2430;
+  --muted: #5d6b7a;
+  --line: #d9dfe6;
+  --accent: #c2570c;        /* forecast line */
+  --demand: #24405e;        /* actual demand */
+  --band-stable: #e8eef4;
+  --band-growth: #f6ede4;
+  --focus: #2f6fb0;
+  --font-display: "Source Serif 4", Georgia, serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171d; --surface: #1a2129; --ink: #e6ebf0; --muted: #9aa8b6; --line: #2d3742;
+    --accent: #f08a3e; --demand: #9cc2e8; --band-stable: #1d2833; --band-growth: #2a221b; --focus: #79aef0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171d; --surface: #1a2129; --ink: #e6ebf0; --muted: #9aa8b6; --line: #2d3742;
+  --accent: #f08a3e; --demand: #9cc2e8; --band-stable: #1d2833; --band-growth: #2a221b; --focus: #79aef0;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+main { max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+header { display: grid; gap: 4px; }
+.eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+h1 { font-family: var(--font-display); font-weight: 600; font-size: 28px; line-height: 1.2; margin: 0; text-wrap: balance; }
+.lede { margin: 4px 0 0; max-width: 65ch; color: var(--muted); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.controls { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; }
+.slider { display: grid; gap: 6px; flex: 1 1 320px; }
+.slider label { font-weight: 600; }
+.readout { font-family: var(--font-mono); font-size: 18px; font-weight: 500; color: var(--accent); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.ticks { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--muted); padding: 0 2px; }
+.toggle { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; user-select: none; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.toggle small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chart-wrap { position: relative; }
+.legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+svg { width: 100%; height: auto; display: block; }
+svg text { fill: var(--muted); font-family: var(--font-body); font-size: 11px; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12px; padding: 6px 9px; border-radius: 6px; font-family: var(--font-mono); white-space: nowrap; transform: translate(-50%, 0); opacity: 0; transition: opacity .1s; }
+.tip.on { opacity: 1; }
+.hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-size: 12px; font-weight: 600; color: var(--muted); }
+td.num { font-family: var(--font-mono); }
+.metrics h2, details summary { font-size: 16px; margin: 0 0 8px; font-weight: 600; }
+.metrics .colnote { display: block; font-weight: 400; font-size: 11px; }
+.defs { font-size: 13px; color: var(--muted); display: grid; gap: 2px; margin-top: 12px; }
+.defs b { color: var(--ink); font-weight: 600; }
+details summary { cursor: pointer; margin: 0; }
+details[open] summary { margin-bottom: 8px; }
+.tablewrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+.tablewrap thead th { position: sticky; top: 0; background: var(--surface); }
+tr.phase-start td { border-top: 2px solid var(--muted); }
+@media (max-width: 480px) { h1 { font-size: 23px; } th, td { padding: 6px; } }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">OPM 3000 · Forecasting</p>
+    <h1>Exponential Smoothing Lab</h1>
+    <p class="lede">Weekly demand for one product over 40 weeks. Choose a smoothing constant and decide whether to use trend correction, then see how the forecast and its errors change.</p>
+  </header>
+
+  <section class="card controls" aria-label="Forecast settings">
+    <div class="slider">
+      <label for="alpha">Smoothing constant <span class="readout" id="alphaOut">α = 0.3</span></label>
+      <input type="range" id="alpha" min="1" max="10" step="1" value="3" aria-describedby="alphaOut">
+      <div class="ticks" aria-hidden="true"><span>0.1</span><span>0.2</span><span>0.3</span><span>0.4</span><span>0.5</span><span>0.6</span><span>0.7</span><span>0.8</span><span>0.9</span><span>1.0</span></div>
+    </div>
+    <label class="toggle" for="trend">
+      <input type="checkbox" id="trend">
+      <span>Trend correction<small>Uses β = α when on</small></span>
+    </label>
+  </section>
+
+  <section class="card chart-wrap" aria-label="Demand and forecast chart">
+    <div class="legend">
+      <span><i class="sw" style="background:var(--demand)"></i>Actual demand</span>
+      <span><i class="sw" style="background:var(--accent)"></i>Forecast</span>
+    </div>
+    <svg id="chart" viewBox="0 0 760 330" role="img" aria-label="Line chart of weekly demand and forecast, weeks 1 to 40" tabindex="0"></svg>
+    <div class="tip" id="tip"></div>
+    <p class="hint">Hover over the chart (or click it and use the arrow keys) to read the values for any week.</p>
+  </section>
+
+  <section class="card metrics" aria-label="Forecast error metrics">
+    <h2>Forecast error</h2>
+    <table>
+      <thead><tr><th>Metric</th><th>Weeks 1–16</th><th>Weeks 17–40</th><th>All weeks</th></tr></thead>
+      <tbody id="metrics"></tbody>
+    </table>
+    <div class="defs">
+      <div><b>Error</b> = Forecast − Actual demand</div>
+      <div><b>MAE</b> = average of |error| &nbsp;·&nbsp; <b>RMSE</b> = square root of the average squared error &nbsp;·&nbsp; <b>Bias</b> = sum of errors &nbsp;·&nbsp; <b>Tracking signal</b> = Bias ÷ MAE</div>
+      <div>The forecast for week 1 is 200, with a starting trend of 0.</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Week-by-week values</summary>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Week</th><th>Demand</th><th>Forecast</th><th>Error</th></tr></thead>
+          <tbody id="weeks"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script>
+const DEMAND = [210,199,221,208,197,193,183,270,199,218,192,186,194,209,212,236,200,230,230,223,260,247,252,273,261,288,298,301,289,302,346,319,322,357,362,353,352,356,340,369];
+const N = DEMAND.length, SPLIT = 16, START_LEVEL = 200;
+const $ = id => document.getElementById(id);
+const alphaIn = $('alpha'), trendIn = $('trend'), svg = $('chart'), tip = $('tip');
+
+function forecast(a, b) {
+  let L = START_LEVEL, T = 0; const f = [];
+  for (const x of DEMAND) {
+    f.push(L + T);
+    const Ln = a * x + (1 - a) * (L + T);
+    T = b * (Ln - L) + (1 - b) * T;
+    L = Ln;
+  }
+  return f;
+}
+function stats(f, lo, hi) {
+  let sa = 0, s = 0, sq = 0;
+  for (let i = lo; i < hi; i++) { const e = f[i] - DEMAND[i]; sa += Math.abs(e); s += e; sq += e * e; }
+  const n = hi - lo, mae = sa / n, bias = s;
+  return { mae, rmse: Math.sqrt(sq / n), bias, ts: bias / mae };
+}
+const fmt1 = v => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
+const fmt2 = v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
+const sign = s => s.replace('-', '−');
+
+// Chart geometry
+const W = 760, H = 330, M = { l: 44, r: 12, t: 26, b: 34 };
+const YMIN = 100, YMAX = 450;
+const x = w => M.l + (w - 1) / (N - 1) * (W - M.l - M.r);
+const y = v => M.t + (YMAX - v) / (YMAX - YMIN) * (H - M.t - M.b);
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; }
+
+function drawStatic() {
+  const mid = (x(SPLIT) + x(SPLIT + 1)) / 2;
+  el('rect', { x: M.l, y: M.t, width: mid - M.l, height: H - M.t - M.b, fill: 'var(--band-stable)' });
+  el('rect', { x: mid, y: M.t, width: W - M.r - mid, height: H - M.t - M.b, fill: 'var(--band-growth)' });
+  el('text', { x: M.l + 6, y: M.t - 8 }).textContent = 'Weeks 1–16';
+  el('text', { x: mid + 6, y: M.t - 8 }).textContent = 'Weeks 17–40';
+  for (let v = YMIN; v <= YMAX; v += 50) {
+    el('line', { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': 1 });
+    el('text', { x: M.l - 8, y: y(v) + 4, 'text-anchor': 'end' }).textContent = v;
+  }
+  for (const w of [1, 5, 10, 15, 20, 25, 30, 35, 40]) {
+    el('text', { x: x(w), y: H - M.b + 16, 'text-anchor': 'middle' }).textContent = w;
+  }
+  el('text', { x: (M.l + W - M.r) / 2, y: H - 4, 'text-anchor': 'middle' }).textContent = 'Week';
+  el('polyline', { points: DEMAND.map((d, i) => `${x(i + 1)},${y(d)}`).join(' '), fill: 'none', stroke: 'var(--demand)', 'stroke-width': 1.5, opacity: .55 });
+  DEMAND.forEach((d, i) => el('circle', { cx: x(i + 1), cy: y(d), r: 3.2, fill: 'var(--demand)' }));
+}
+drawStatic();
+const fLine = el('polyline', { fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
+const guide = el('line', { y1: M.t, y2: H - M.b, stroke: 'var(--muted)', 'stroke-dasharray': '3 3', opacity: 0 });
+const dotF = el('circle', { r: 4.5, fill: 'var(--accent)', opacity: 0 });
+
+let F = [];
+function update() {
+  const a = alphaIn.value / 10, on = trendIn.checked;
+  $('alphaOut').textContent = on ? `α = β = ${a.toFixed(1)}` : `α = ${a.toFixed(1)}`;
+  F = forecast(a, on ? a : 0);
+  fLine.setAttribute('points', F.map((f, i) => `${x(i + 1)},${y(Math.max(YMIN, Math.min(YMAX, f)))}`).join(' '));
+  const cols = [stats(F, 0, SPLIT), stats(F, SPLIT, N), stats(F, 0, N)];
+  $('metrics').innerHTML = [
+    ['MAE', c => fmt1(c.mae)],
+    ['RMSE', c => fmt1(c.rmse)],
+    ['Bias', c => sign(fmt1(c.bias))],
+    ['Tracking signal', c => sign(fmt1(c.ts))]
+  ].map(([name, g]) => `<tr><td>${name}</td>${cols.map(c => `<td class="num">${g(c)}</td>`).join('')}</tr>`).join('');
+  $('weeks').innerHTML = DEMAND.map((d, i) => {
+    const e = F[i] - d;
+    return `<tr${i === SPLIT ? ' class="phase-start"' : ''}><td>${i + 1}</td><td class="num">${d}</td><td class="num">${fmt1(F[i])}</td><td class="num">${sign(fmt1(e))}</td></tr>`;
+  }).join('');
+  if (cur) show(cur);
+}
+
+let cur = 0;
+function show(w) {
+  cur = w; const i = w - 1, f = F[i], e = f - DEMAND[i];
+  guide.setAttribute('x1', x(w)); guide.setAttribute('x2', x(w)); guide.setAttribute('opacity', 1);
+  dotF.setAttribute('cx', x(w)); dotF.setAttribute('cy', y(Math.max(YMIN, Math.min(YMAX, f)))); dotF.setAttribute('opacity', 1);
+  tip.innerHTML = `Week ${w} · Demand ${DEMAND[i]} · Forecast ${f.toFixed(1)} · Error ${sign(e.toFixed(1))}`;
+  const r = svg.getBoundingClientRect(), wr = svg.parentElement.getBoundingClientRect(), s = r.width / W;
+  const px = Math.min(Math.max(x(w) * s, 150), r.width - 150);
+  tip.style.left = (r.left - wr.left + px) + 'px';
+  tip.style.top = (r.top - wr.top + M.t * s + 6) + 'px';
+  tip.classList.add('on');
+}
+function hide() { cur = 0; guide.setAttribute('opacity', 0); dotF.setAttribute('opacity', 0); tip.classList.remove('on'); }
+svg.addEventListener('pointermove', ev => {
+  const r = svg.getBoundingClientRect(), vx = (ev.clientX - r.left) * W / r.width;
+  const w = Math.round((vx - M.l) / (W - M.l - M.r) * (N - 1)) + 1;
+  if (w >= 1 && w <= N) show(w); else hide();
+});
+svg.addEventListener('pointerleave', hide);
+svg.addEventListener('keydown', ev => {
+  if (ev.key === 'ArrowRight') { show(Math.min(N, (cur || 0) + 1)); ev.preventDefault(); }
+  if (ev.key === 'ArrowLeft') { show(Math.max(1, (cur || 2) - 1)); ev.preventDefault(); }
+  if (ev.key === 'Escape') hide();
+});
+svg.addEventListener('blur', hide);
+alphaIn.addEventListener('input', update);
+trendIn.addEventListener('change', update);
+update();
+</script>
+</body>
+</html>

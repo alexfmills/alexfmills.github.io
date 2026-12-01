@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newsvendor Model – Interactive Spreadsheet</title>
+<style>
+  :root{
+    --xl-green:#217346; --xl-green-dark:#185c37;
+    --grid:#d4d4d4; --hdr:#f3f3f3; --hdr-border:#c6c6c6; --hdr-text:#444;
+    --input-fill:#FFF2CC; --sel:#217346;
+    --font: Calibri, Carlito, "Segoe UI", -apple-system, Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#e9e9e9;font-family:var(--font);color:#000}
+  .app{max-width:860px;margin:18px auto;background:#fff;border:1px solid #bdbdbd;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+  .titlebar{background:var(--xl-green);color:#fff;padding:8px 14px;font-size:14px;display:flex;align-items:center;gap:10px}
+  .titlebar .logo{background:#fff;color:var(--xl-green);font-weight:700;border-radius:3px;width:22px;height:22px;display:grid;place-items:center;font-size:13px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;background:#f7f7f7;border-bottom:1px solid #d6d6d6}
+  .btn{font:600 15px var(--font);border-radius:6px;padding:10px 18px;cursor:pointer;border:2px solid transparent;display:inline-flex;align-items:center;gap:8px}
+  .btn-primary{background:var(--xl-green);color:#fff;border-color:var(--xl-green-dark)}
+  .btn-primary:hover:not(:disabled){background:var(--xl-green-dark)}
+  .btn-secondary{background:#fff;color:#333;border-color:#8a8a8a}
+  .btn-secondary:hover{background:#f0f0f0}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn-opt{font-size:16px;padding:11px 20px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+  .optwrap{position:absolute;left:14px;top:-13px;z-index:4;cursor:default;display:flex;flex-direction:column;gap:8px;align-items:stretch}
+  .optwrap .btn{justify-content:center}
+  .qstack{display:flex;flex-direction:column;gap:8px;align-items:center}
+  .sheet td.optcell{cursor:default}
+  .sheet tr.qrow{display:none}
+  .sheet tr.qrow td{height:auto;padding:10px 12px;text-align:center;background:#fafafa;cursor:default}
+  @media (max-width:680px){
+    .optwrap{display:none}
+    .sheet tr.qrow{display:table-row}
+    .sheet tr.qrow .btn{width:100%;max-width:330px;justify-content:center}
+  }
+  .btn:focus-visible{outline:3px solid #9fd3b4;outline-offset:2px}
+  .legend{margin-left:auto;font-size:13px;color:#555;display:flex;align-items:center;gap:6px}
+  .legend .sw{width:16px;height:14px;background:var(--input-fill);border:1px solid #c9b36b}
+  .fbar{display:flex;align-items:stretch;border-bottom:1px solid #d6d6d6;font-size:14px;background:#fff}
+  .namebox{width:80px;border-right:1px solid #d6d6d6;padding:6px 8px;font-family:var(--font)}
+  .fx{width:38px;border-right:1px solid #d6d6d6;display:grid;place-items:center;font-style:italic;color:#666;font-family:Georgia,serif}
+  .formula{flex:1;padding:6px 10px;font-family:Consolas,"Courier New",monospace;font-size:13.5px;white-space:pre-wrap;word-break:break-all;min-height:31px}
+  .formula .ref{font-weight:700}
+  .msg{margin:0;padding:10px 14px;font-size:14px;border-bottom:1px solid #e3c766;background:#fff8dc;color:#6b5200;display:none}
+  .msg.show{display:block}
+  .msg strong{color:#5a4400}
+  .msg.err{background:#fdecea;border-color:#f1b0a9;color:#8a1c12}
+  .gridwrap{overflow-x:auto}
+  table.sheet{border-collapse:collapse;table-layout:fixed;font-size:15px;user-select:none}
+  .sheet th{background:var(--hdr);color:var(--hdr-text);font-weight:400;font-size:13px;border:1px solid var(--hdr-border);height:22px;padding:0}
+  .sheet th.rowh{width:40px;text-align:center}
+  .sheet th.hl{background:#d2d2d2;color:var(--xl-green-dark);font-weight:600;border-bottom-color:var(--xl-green)}
+  .sheet td{border:1px solid var(--grid);height:22px;padding:0 4px;white-space:nowrap;overflow:visible;position:relative;cursor:cell}
+  .sheet td.bold{font-weight:700}
+  .sheet td.num{text-align:right}
+  .sheet td.input{background:var(--input-fill)}
+  .sheet td.input.qcell{background:#FFD966;box-shadow:inset 0 0 0 2px #BF8F00;font-weight:700}
+  .sheet td.input.empty{background:#ffe3a3;box-shadow:inset 0 0 0 2px #e0a100}
+  .sheet td.sel{outline:2px solid var(--sel);outline-offset:-2px;z-index:2}
+  .sheet td.prec{z-index:1}
+  .sheet td.na{background:#ececec;color:#a3a3a3}
+  .sheet td.na .acct{color:#a3a3a3}
+  .sheet td.err{color:#000;text-align:center}
+  .sheet td .label{position:relative;z-index:1}
+  .acct{display:flex;justify-content:space-between;width:100%}
+  .sheet td input{position:absolute;inset:0;width:100%;height:100%;border:2px solid var(--sel);font:inherit;padding:0 3px;text-align:left;background:#fff;outline:none;z-index:3}
+  .tabs{display:flex;align-items:flex-end;background:#f3f3f3;border-top:1px solid #d6d6d6;padding:0 10px;height:32px;font-size:13px}
+  .tab{background:#fff;padding:6px 18px;border:1px solid #d0d0d0;border-top:none;color:var(--xl-green);font-weight:700;border-bottom:3px solid var(--xl-green)}
+  .help{font-size:13px;color:#555;padding:10px 14px;border-top:1px solid #e5e5e5;background:#fafafa;line-height:1.45}
+  .help b{color:#333}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="titlebar"><span class="logo">X</span><span>12 Newsvendor Calculation.xlsx — Newsvendor</span></div>
+
+  <div class="toolbar">
+    <span class="legend"><span class="sw"></span>Shaded cells are inputs you can edit</span>
+  </div>
+
+  <div class="fbar">
+    <div class="namebox" id="nameBox">B4</div>
+    <div class="fx">fx</div>
+    <div class="formula" id="formulaBar"></div>
+  </div>
+
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+
+  <div class="gridwrap">
+    <table class="sheet" id="sheet"></table>
+  </div>
+
+  <div class="tabs"><span class="tab">Newsvendor</span></div>
+  <div class="help">
+    <b>How to use:</b> click a shaded input cell (B4–B9) and type a new value, then press <b>Enter</b> or <b>Tab</b> (Esc cancels).
+    Click any other cell to see its Excel formula in the formula bar; the cells it refers to are outlined in matching colors.
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- Normal distribution (matches Excel to ~1e-15) ---------- */
+  function normCdf(x){            // Hart (1968) / West (2005) double-precision algorithm
+    var a=Math.abs(x), c;
+    if(a>37){ c=0; }
+    else{
+      var e=Math.exp(-a*a/2), b;
+      if(a<7.07106781186547){
+        b=3.52624965998911e-02*a+0.700383064443688; b=b*a+6.37396220353165; b=b*a+33.912866078383;
+        b=b*a+112.079291497871; b=b*a+221.213596169931; b=b*a+220.206867912376; c=e*b;
+        b=8.83883476483184e-02*a+1.75566716318264; b=b*a+16.064177579207; b=b*a+86.7807322029461;
+        b=b*a+296.564248779674; b=b*a+637.333633378831; b=b*a+793.826512519948; b=b*a+440.413735824752;
+        c=c/b;
+      } else {
+        b=a+0.65; b=a+4/b; b=a+3/b; b=a+2/b; b=a+1/b; c=e/b/2.506628274631;
+      }
+    }
+    return x>0?1-c:c;
+  }
+  function normPdf(x){ return Math.exp(-x*x/2)/Math.sqrt(2*Math.PI); }
+  function normInv(p){            // Acklam's algorithm + one Halley refinement
+    var a=[-3.969683028665376e+01,2.209460984245205e+02,-2.759285104469687e+02,1.383577518672690e+02,-3.066479806614716e+01,2.506628277459239e+00],
+        b=[-5.447609879822406e+01,1.615858368580409e+02,-1.556989798598866e+02,6.680131188771972e+01,-1.328068155288572e+01],
+        c=[-7.784894002430293e-03,-3.223964580411365e-01,-2.400758277161838e+00,-2.549732539343734e+00,4.374664141464968e+00,2.938163982698783e+00],
+        d=[7.784695709041462e-03,3.224671290700398e-01,2.445134137142996e+00,3.754408661907416e+00];
+    var pl=0.02425, q, r, x;
+    if(p<pl){ q=Math.sqrt(-2*Math.log(p)); x=(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+    else if(p<=1-pl){ q=p-0.5; r=q*q; x=(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1); }
+    else { q=Math.sqrt(-2*Math.log(1-p)); x=-(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+    var e=normCdf(x)-p, u=e*Math.sqrt(2*Math.PI)*Math.exp(x*x/2);
+    return x-u/(1+x*u/2);
+  }
+
+  /* ---------- Excel-style errors ---------- */
+  function XErr(code){ this.code=code; }
+  var DIV0=new XErr("#DIV/0!"), NUM=new XErr("#NUM!"), VALUE=new XErr("#VALUE!");
+  function chk(){ for(var i=0;i<arguments.length;i++){ if(arguments[i] instanceof XErr) throw arguments[i]; } }
+  function div(a,b){ chk(a,b); if(b===0) throw DIV0; return a/b; }
+  function NORMDIST(x,m,s,cum){ chk(x,m,s); if(s<=0) throw NUM; var z=(x-m)/s; return cum?normCdf(z):normPdf(z)/s; }
+  function NORMSDIST(z){ chk(z); return normCdf(z); }
+  function NORMSINV(p){ chk(p); if(p<=0||p>=1) throw NUM; return normInv(p); }
+
+  /* ---------- Workbook model ---------- */
+  var DEFAULTS={B4:17500,B5:1500,B6:20000,B7:150,B8:195,B9:0};
+  var INPUTS=["B4","B5","B6","B7","B8","B9"];
+  var inputs={}; // address -> raw string typed by user
+
+  var FMT={ general:"general", int:"int", acct2:"acct2", acct0:"acct0", num0:"num0", dec2:"dec2" };
+
+  // Each cell: label text in A, value cell in B
+  var rows={
+    1:{A:{t:"Newsvendor Model",b:1}},
+    3:{A:{t:"Inputs",b:1}},
+    4:{A:{t:"Mean demand, m ="},          B:{input:1,fmt:FMT.general}},
+    5:{A:{t:"Standard Deviation of Demand, s ="}, B:{input:1,fmt:FMT.general}},
+    6:{A:{t:"Order quantity, Q = "},      B:{input:1,fmt:FMT.int}},
+    7:{A:{t:"Cost per unit, c ="},        B:{input:1,fmt:FMT.acct2}},
+    8:{A:{t:"Retail price, p ="},         B:{input:1,fmt:FMT.acct2}},
+    9:{A:{t:"Salvage Value, s ="},        B:{input:1,fmt:FMT.acct2}},
+    11:{A:{t:"Output at current order quantity",b:1}},
+    12:{A:{t:"Cost of overstocking per unit, Co ="}, B:{f:"=B7-B9", fmt:FMT.acct2,
+          calc:function(v){chk(v.B7,v.B9);return v.B7-v.B9;}, deps:["B7","B9"]}},
+    13:{A:{t:"Cost of understocking per unit, Cu ="}, B:{f:"=B8-B7", fmt:FMT.acct2,
+          calc:function(v){chk(v.B8,v.B7);return v.B8-v.B7;}, deps:["B8","B7"]}},
+    14:{A:{t:"Expected inventory"}, B:{f:"=(B$6-B$4)*NORMDIST((B$6-B$4)/$B$5,0,1,1)+(B$5*NORMDIST((B$6-B$4)/B$5,0,1,0))", fmt:FMT.num0,
+          calc:function(v){chk(v.B6,v.B4,v.B5); var d=v.B6-v.B4; var z1=div(d,v.B5); var t1=d*NORMDIST(z1,0,1,1); var z2=div(d,v.B5); return t1+v.B5*NORMDIST(z2,0,1,0);},
+          deps:["B6","B4","B5"]}},
+    15:{A:{t:"Expected sales"}, B:{f:"=B6-B14", fmt:FMT.num0,
+          calc:function(v){chk(v.B6,v.B14);return v.B6-v.B14;}, deps:["B6","B14"]}},
+    16:{A:{t:"Service level"}, B:{f:"=NORMSDIST((B6-B4)/B5)", fmt:FMT.dec2,
+          calc:function(v){chk(v.B6,v.B4,v.B5);return NORMSDIST(div(v.B6-v.B4,v.B5));}, deps:["B6","B4","B5"]}},
+    17:{A:{t:"Expected profit"}, B:{f:"=B15*B8-B6*B7+B14*B9", fmt:FMT.acct0, b:1,
+          calc:function(v){chk(v.B15,v.B8,v.B6,v.B7,v.B14,v.B9);return v.B15*v.B8-v.B6*v.B7+v.B14*v.B9;}, deps:["B15","B8","B6","B7","B14","B9"]}},
+    19:{A:{t:"Optimal decision",b:1}},
+    20:{A:{t:"Critical fractile"}, B:{f:"=B13/SUM(B12:B13)", fmt:FMT.dec2,
+          calc:function(v){chk(v.B13,v.B12);return div(v.B13,v.B12+v.B13);}, deps:["B13","B12"], refs:["B13","B12:B13"]}},
+    21:{A:{t:"Optimal order z-score "}, B:{f:"=NORMSINV(B20)", fmt:FMT.dec2,
+          calc:function(v){return NORMSINV(v.B20);}, deps:["B20"]}},
+    22:{A:{t:"Optimal order quantity Q*"}, B:{f:"=B4+B21*B5", fmt:FMT.int,
+          calc:function(v){chk(v.B4,v.B21,v.B5);return v.B4+v.B21*v.B5;}, deps:["B4","B21","B5"]}}
+  };
+  var NROWS=24, COLS=["A","B","C","D","E"], COLW={A:270,B:140,C:84,D:84,E:84};
+  var ORDER=["B12","B13","B14","B15","B16","B17","B20","B21","B22"];
+
+  function cellDef(addr){ var r=rows[+addr.slice(1)]; return r?r[addr[0]]:null; }
+
+  // transitive input precedents of each formula cell
+  var inputPrec={};
+  ORDER.forEach(function(a){
+    var s={}; cellDef(a).deps.forEach(function(d){
+      if(INPUTS.indexOf(d)>=0) s[d]=1; else Object.keys(inputPrec[d]).forEach(function(k){s[k]=1;});
+    }); inputPrec[a]=s;
+  });
+
+  /* ---------- Parsing & formatting ---------- */
+  function parseInput(raw){
+    var s=String(raw).trim();
+    if(s==="") return {blank:true};
+    var neg=false;
+    if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1);}
+    s=s.replace(/^=/,"").replace(/[\s$,]/g,"");
+    var pct=false; if(/%$/.test(s)){pct=true;s=s.slice(0,-1);}
+    if(!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return {bad:true};
+    var n=parseFloat(s); if(pct) n/=100; if(neg) n=-n;
+    return {n:n};
+  }
+  function grp(n,dec){ return n.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}); }
+  function generalStr(n){
+    if(Number.isInteger(n)) return String(n);
+    var s=Number(n.toPrecision(10)); var a=Math.abs(s);
+    if(a!==0&&(a>=1e11||a<1e-9)) return s.toExponential(5).replace(/\.?0+e/,"E").replace("e","E");
+    return String(s);
+  }
+  function round(n,d){ var f=Math.pow(10,d); return Math.round(Math.abs(n)*f)/f*(n<0?-1:1); }
+  // returns {html, isNum}
+  function fmt(n,f){
+    if(f===FMT.general) return generalStr(n);
+    if(f===FMT.int){ var r=round(n,0); return (r<0?"("+grp(-r,0)+")":grp(r,0)+" "); }
+    if(f===FMT.dec2){ var r2=round(n,2); return (r2<0?"("+grp(-r2,2)+")":grp(r2,2)+" "); }
+    var dec=(f===FMT.acct2)?2:0, rr=round(n,dec), body;
+    if(rr===0) body="-"+(dec? "   ":"")+" ";
+    else if(rr<0) body="("+grp(-rr,dec)+")";
+    else body=grp(rr,dec)+" ";
+    var cur=(f===FMT.num0)?"":"$";
+    return '<span class="acct"><span> '+cur+'</span><span>'+body+'</span></span>';
+  }
+  function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+  /* ---------- Build grid ---------- */
+  var table=document.getElementById("sheet");
+  (function build(){
+    var h='<colgroup><col style="width:40px">'; COLS.forEach(function(c){h+='<col style="width:'+COLW[c]+'px">';}); h+='</colgroup>';
+    h+='<thead><tr><th class="rowh"></th>'; COLS.forEach(function(c){h+='<th id="ch-'+c+'">'+c+'</th>';}); h+='</tr></thead><tbody>';
+    for(var r=1;r<=NROWS;r++){
+      h+='<tr><th class="rowh" id="rh-'+r+'">'+r+'</th>';
+      COLS.forEach(function(c){ h+='<td id="'+c+r+'" data-addr="'+c+r+'"></td>'; });
+      h+='</tr>';
+      if(r===9) h+='<tr class="qrow"><th class="rowh"></th><td colspan="5"><div class="qstack"><button class="btn btn-primary btn-opt js-opt" title="Copy Q* (B22) into the order quantity Q (B6)">★ Set Q to Q*</button><button class="btn btn-secondary btn-opt js-reset" title="Restore the original input values">↺ Reset</button></div></td></tr>';
+    }
+    table.innerHTML=h+'</tbody>';
+    var c6=document.getElementById("C6"); c6.classList.add("optcell");
+    c6.innerHTML='<div class="optwrap"><button class="btn btn-primary btn-opt js-opt" title="Copy Q* (B22) into the order quantity Q (B6)">★ Set Q to Q*</button><button class="btn btn-secondary btn-opt js-reset" title="Restore the original input values">↺ Reset</button></div>';
+  })();
+
+  /* ---------- Recalculate & render ---------- */
+  var values={}, status={}; // status: ok | na | err
+  function recalc(){
+    var v={}, missing=[], bad=[];
+    INPUTS.forEach(function(a){
+      var p=parseInput(inputs[a]);
+      if(p.blank){ status[a]="blank"; v[a]=null; missing.push(a); }
+      else if(p.bad){ status[a]="bad"; v[a]=VALUE; bad.push(a); }
+      else { status[a]="ok"; v[a]=p.n; }
+    });
+    ORDER.forEach(function(a){
+      var needs=Object.keys(inputPrec[a]).filter(function(k){return status[k]==="blank";});
+      if(needs.length){ status[a]="na"; v[a]=null; return; }
+      try{ var x=cellDef(a).calc(v); if(!isFinite(x)) throw NUM; v[a]=x; status[a]="ok"; }
+      catch(e){ if(e instanceof XErr){ v[a]=e; status[a]="err"; } else throw e; }
+    });
+    values=v;
+    render(missing,bad);
+  }
+
+  function render(missing,bad){
+    for(var r=1;r<=NROWS;r++){
+      COLS.forEach(function(c){
+        var addr=c+r, td=document.getElementById(addr), d=cellDef(addr);
+        if(td.querySelector("input")) return; // currently editing
+        if(addr==="C6") return; // holds the Set Q to Q* button
+        td.className=""; td.innerHTML="";
+        if(!d) return;
+        if(d.b) td.classList.add("bold");
+        if(d.t!==undefined){ td.innerHTML='<span class="label">'+esc(d.t)+'</span>'; return; }
+        if(d.input) td.classList.add("input");
+        if(addr==="B6") td.classList.add("qcell");
+        var st=status[addr], val=values[addr];
+        if(d.input){
+          if(st==="blank"){ td.classList.add("empty"); return; }
+          if(st==="bad"){ td.textContent=inputs[addr]; return; } // text stays left-aligned like Excel
+          td.classList.add("num"); td.innerHTML=fmt(val,d.fmt); return;
+        }
+        if(st==="na"){ td.classList.add("na","num"); td.innerHTML='<span style="float:right">— </span>'; return; }
+        if(st==="err"){ td.classList.add("err"); td.textContent=val.code; return; }
+        td.classList.add("num"); td.innerHTML=fmt(val,d.fmt);
+      });
+    }
+    // message area
+    var msg=document.getElementById("msg"), parts=[];
+    if(missing.length){
+      var names=missing.map(function(a){return "<strong>"+esc(rows[+a.slice(1)].A.t.replace(/\s*=\s*$/,""))+"</strong> (cell "+a+")";});
+      var affected=ORDER.filter(function(a){return status[a]==="na";}).length;
+      parts.push("Please enter a value for "+listJoin(names)+". "+affected+" output"+(affected===1?"":"s")+" can’t be calculated until "+(missing.length===1?"it is":"they are")+" filled in and "+(affected===1?"is":"are")+" grayed out.");
+    }
+    if(bad.length){
+      parts.push("Cell"+(bad.length>1?"s ":" ")+bad.join(", ")+" must contain a number.");
+    }
+    msg.innerHTML=parts.join("<br>");
+    msg.className="msg"+(parts.length?" show":"")+(bad.length&&!missing.length?" err":"");
+    // Set Q* button
+    var ok=status.B22==="ok";
+    document.querySelectorAll(".js-opt").forEach(function(btn){
+      btn.disabled=!ok;
+      btn.title= ok ? "Copy Q* (B22) into the order quantity Q (B6)" : "Q* can’t be calculated with the current inputs";
+    });
+    showSelection();
+  }
+  function listJoin(a){ return a.length<2?a.join(""):a.slice(0,-1).join(", ")+(a.length>2?",":"")+" and "+a[a.length-1]; }
+
+  /* ---------- Selection & formula bar ---------- */
+  var REF_COLORS=["#1f6fd1","#d1342f","#7a3fc2","#1e8a4c","#c46a00","#b0247a"];
+  var selected="B4";
+  function expandRef(ref){
+    if(ref.indexOf(":")<0) return [ref.replace(/\$/g,"")];
+    var p=ref.replace(/\$/g,"").split(":"), c=p[0][0], a=+p[0].slice(1), b=+p[1].slice(1), out=[];
+    for(var i=a;i<=b;i++) out.push(c+i); return out;
+  }
+  function showSelection(){
+    document.querySelectorAll("td.sel,td.prec").forEach(function(t){t.classList.remove("sel","prec");t.style.boxShadow="";});
+    document.querySelectorAll("th.hl").forEach(function(t){t.classList.remove("hl");});
+    var td=document.getElementById(selected); if(!td) return;
+    td.classList.add("sel");
+    document.getElementById("ch-"+selected[0]).classList.add("hl");
+    document.getElementById("rh-"+selected.slice(1)).classList.add("hl");
+    document.getElementById("nameBox").textContent=selected;
+    var d=cellDef(selected), bar=document.getElementById("formulaBar");
+    if(!d){ bar.textContent=""; return; }
+    if(d.t!==undefined){ bar.textContent=d.t; return; }
+    if(d.input){ bar.textContent=inputs[selected]==null?"":inputs[selected]; return; }
+    // formula: color each distinct reference and outline its cells
+    var colorFor={}, n=0;
+    var html=esc(d.f).replace(/\$?[A-Z]\$?\d+(:\$?[A-Z]\$?\d+)?/g,function(m){
+      var key=m.replace(/\$/g,"");
+      if(!(key in colorFor)){ colorFor[key]=REF_COLORS[n++%REF_COLORS.length]; }
+      return '<span class="ref" style="color:'+colorFor[key]+'">'+m+'</span>';
+    });
+    bar.innerHTML=html;
+    Object.keys(colorFor).forEach(function(k){
+      expandRef(k).forEach(function(a){
+        var t=document.getElementById(a); if(!t||a===selected) return;
+        t.classList.add("prec");
+        t.style.boxShadow=(t.style.boxShadow?t.style.boxShadow+",":"")+"inset 0 0 0 2px "+colorFor[k];
+      });
+    });
+  }
+
+  /* ---------- Editing ---------- */
+  var editing=null;
+  function select(addr){
+    if(editing && editing!==addr) commit();
+    selected=addr; showSelection();
+    var d=cellDef(addr);
+    if(d && d.input) startEdit(addr);
+  }
+  function startEdit(addr){
+    if(editing===addr) return;
+    var td=document.getElementById(addr);
+    editing=addr;
+    td.innerHTML=""; td.classList.remove("empty");
+    var inp=document.createElement("input");
+    inp.type="text"; inp.inputMode="decimal"; inp.setAttribute("aria-label","Edit "+addr);
+    inp.value=inputs[addr]==null?"":inputs[addr];
+    td.appendChild(inp); inp.focus(); inp.select();
+    var original=inp.value;
+    inp.addEventListener("input",function(){ document.getElementById("formulaBar").textContent=inp.value; });
+    inp.addEventListener("keydown",function(e){
+      if(e.key==="Enter"||e.key==="Tab"||e.key==="ArrowDown"||e.key==="ArrowUp"){
+        e.preventDefault();
+        var up=(e.key==="ArrowUp")||(e.shiftKey&&(e.key==="Enter"||e.key==="Tab"));
+        var r=+addr.slice(1)+(up?-1:1);
+        commit();
+        var next="B"+r; if(INPUTS.indexOf(next)<0) next=up?"B9":"B4";
+        if(e.key==="Enter"&&!e.shiftKey&&addr==="B9"){ next="B9"; } // stay at the end on Enter
+        select(next);
+      } else if(e.key==="Escape"){
+        e.preventDefault(); inp.value=original; commit(); showSelection(); inp.blur();
+      }
+    });
+    inp.addEventListener("blur",function(){ if(editing===addr) commit(); });
+  }
+  function commit(){
+    if(!editing) return;
+    var addr=editing, td=document.getElementById(addr), inp=td.querySelector("input");
+    editing=null;
+    if(inp){ inputs[addr]=inp.value.trim(); inp.remove(); }
+    recalc();
+  }
+
+  table.addEventListener("mousedown",function(e){
+    if(e.target.closest("button")) return;
+    var td=e.target.closest("td"); if(!td||!td.dataset.addr||td.classList.contains("optcell")) return;
+    if(e.target.tagName==="INPUT") return;
+    e.preventDefault();
+    select(td.dataset.addr);
+  });
+
+  /* ---------- Buttons ---------- */
+  table.addEventListener("click",function(e){
+    if(!e.target.closest(".js-opt")) return;
+    commit();
+    if(status.B22!=="ok") return;
+    inputs.B6=String(values.B22);
+    recalc();
+    selected="B6"; showSelection();
+    flash("B6");
+  });
+  table.addEventListener("click",function(e){
+    if(!e.target.closest(".js-reset")) return;
+    editing=null;
+    INPUTS.forEach(function(a){ inputs[a]=String(DEFAULTS[a]); });
+    selected="B4"; recalc();
+  });
+  function flash(addr){
+    var td=document.getElementById(addr);
+    td.animate([{background:"#9fe0b6"},{background:"#FFD966"}],{duration:900,easing:"ease-out"});
+  }
+
+  INPUTS.forEach(function(a){ inputs[a]=String(DEFAULTS[a]); });
+  recalc();
+})();
+</script>
+</body>
+</html>
